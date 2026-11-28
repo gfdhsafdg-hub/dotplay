@@ -34,36 +34,36 @@ jobs:
           npx cap sync android
           sed -i 's/Dots Game/نقطه‌بازی/g' android/app/src/main/res/values/strings.xml
           sed -i 's/<activity/<activity android:screenOrientation="portrait"/' android/app/src/main/AndroidManifest.xml
+          sed -i "s/versionCode 1/versionCode ${{ github.run_number }}/" android/app/build.gradle
 
       - name: Apply app icon
-        continue-on-error: true
         run: |
-          if [ -f icon.png ]; then
-            pip install pillow
-            python3 - <<'PY'
-import os
-from PIL import Image
-src = Image.open('icon.png').convert('RGBA')
-res = 'android/app/src/main/res'
-dens = {'mdpi': (48, 108), 'hdpi': (72, 162), 'xhdpi': (96, 216), 'xxhdpi': (144, 324), 'xxxhdpi': (192, 432)}
-for d, (s, _) in dens.items():
-    img = src.resize((s, s), Image.LANCZOS)
-    path = f'{res}/mipmap-{d}'
-    os.makedirs(path, exist_ok=True)
-    img.save(f'{path}/ic_launcher.png')
-    img.save(f'{path}/ic_launcher_round.png')
-print("Icons applied successfully!")
-PY
-          fi
+          python3 -m pip install --break-system-packages pillow
+          python3 make_icons.py
 
-      - name: Build APK with Gradle
+      - name: Build release APK (unsigned)
+        working-directory: android
         run: |
-          cd android
           chmod +x gradlew
-          ./gradlew assembleDebug
+          ./gradlew assembleRelease
 
-      - name: Upload APK Artifact
-        uses: actions/upload-artifact@v4
+      - name: Sign APK with release key
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KS_PASS: ${{ secrets.KEYSTORE_PASSWORD }}
+        run: |
+          if [ -z "$KEYSTORE_BASE64" ] || [ -z "$KS_PASS" ]; then
+            echo "::error::Secrets KEYSTORE_BASE64 and KEYSTORE_PASSWORD are not set"
+            exit 1
+          fi
+          echo "$KEYSTORE_BASE64" | base64 -d > release.jks
+          BT=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+          "$BT/zipalign" -p -f 4 android/app/build/outputs/apk/release/app-release-unsigned.apk aligned.apk
+          "$BT/apksigner" sign --ks release.jks --ks-alias dots --ks-pass env:KS_PASS --key-pass env:KS_PASS --out dots-game.apk aligned.apk
+          "$BT/apksigner" verify --print-certs dots-game.apk
+          rm -f release.jks
+
+      - uses: actions/upload-artifact@v4
         with:
-          name: DotsGame-APK
-          path: android/app/build/outputs/apk/debug/app-debug.apk
+          name: dots-game-release
+          path: dots-game.apk
