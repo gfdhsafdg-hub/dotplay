@@ -64,7 +64,7 @@ jobs:
           echo "$KEYSTORE_BASE64" | base64 -d > release.jks
           BT=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
           "$BT/zipalign" -p -f 4 android/app/build/outputs/apk/release/app-release-unsigned.apk aligned.apk
-          "$BT/apksigner" sign --ks release.jks --ks-alias dots --ks-pass env:KS_PASS --key-pass env:KS_PASS --out dots-game.apk aligned.apk
+          "$BT/apksigner" sign --ks release.jks --ks-key-alias dots --ks-pass env:KS_PASS --key-pass env:KS_PASS --out dots-game.apk aligned.apk
           "$BT/apksigner" verify --print-certs dots-game.apk
           rm -f release.jks
 
