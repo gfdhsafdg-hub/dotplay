@@ -55,13 +55,21 @@ jobs:
       - name: Sign APK with release key
         env:
           KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
-          KS_PASS: ${{ secrets.KEYSTORE_PASSWORD }}
+          KS_PASS_RAW: ${{ secrets.KEYSTORE_PASSWORD }}
         run: |
-          if [ -z "$KEYSTORE_BASE64" ] || [ -z "$KS_PASS" ]; then
+          if [ -z "$KEYSTORE_BASE64" ] || [ -z "$KS_PASS_RAW" ]; then
             echo "::error::Secrets KEYSTORE_BASE64 and KEYSTORE_PASSWORD are not set"
             exit 1
           fi
-          echo "$KEYSTORE_BASE64" | base64 -d > release.jks
+          export KS_PASS=$(printf '%s' "$KS_PASS_RAW" | tr -d '[:space:]')
+          printf '%s' "$KEYSTORE_BASE64" | tr -d '[:space:]' | base64 -d > release.jks
+          echo "password length: ${#KS_PASS}"
+          echo "password fingerprint: $(printf '%s' "$KS_PASS" | sha256sum | cut -c1-8)"
+          echo "keystore fingerprint: $(sha256sum release.jks | cut -c1-8)"
+          if ! keytool -list -keystore release.jks -storepass "$KS_PASS" > /dev/null 2>&1; then
+            echo "::error::Keystore password is wrong or keystore data is damaged. Compare the fingerprints above."
+            exit 1
+          fi
           BT=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
           "$BT/zipalign" -p -f 4 android/app/build/outputs/apk/release/app-release-unsigned.apk aligned.apk
           "$BT/apksigner" sign --ks release.jks --ks-key-alias dots --ks-pass env:KS_PASS --key-pass env:KS_PASS --out dots-game.apk aligned.apk
