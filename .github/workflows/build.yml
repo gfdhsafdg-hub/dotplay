@@ -45,7 +45,12 @@ jobs:
         working-directory: android
         run: |
           chmod +x gradlew
-          ./gradlew assembleRelease
+          for i in 1 2 3 4; do
+            ./gradlew assembleRelease && exit 0
+            echo "Build attempt $i failed, waiting before retry"
+            sleep 45
+          done
+          exit 1
 
       - name: Sign APK with release key
         env:
