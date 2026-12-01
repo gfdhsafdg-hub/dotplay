@@ -75,6 +75,14 @@ jobs:
           sed -i 's|super.onCreate(savedInstanceState);|super.onCreate(savedInstanceState);\n        WebView webView = this.getBridge().getWebView();\n        webView.addJavascriptInterface(new MyketBridge(this), "Android");\n        webView.getSettings().setJavaScriptEnabled(true);|' $MAIN_ACTIVITY_PATH
           # --------------------------------
 
+      # --- مرحله جدید: اصلاح Target SDK به 35 برای رفع ایراد مایکت ---
+      - name: Fix Target SDK to 35
+        run: |
+          # Capacitor 7 از فایل variables.gradle استفاده می‌کند
+          sed -i "s/targetSdkVersion = 34/targetSdkVersion = 35/" android/variables.gradle
+          sed -i "s/compileSdkVersion = 34/compileSdkVersion = 35/" android/variables.gradle
+      # -----------------------------------------------------------
+
       - name: Apply app icon
         run: |
           python3 -m pip install --break-system-packages pillow
