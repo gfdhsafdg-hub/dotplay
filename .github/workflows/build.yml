@@ -24,6 +24,7 @@ jobs:
         run: |
           mkdir -p www
           cp index.html www/index.html
+          cp myket.js www/myket.js
 
       - name: Create Android project
         run: |
@@ -35,6 +36,47 @@ jobs:
           sed -i 's/Dots Game/نقطه‌بازی/g' android/app/src/main/res/values/strings.xml
           sed -i 's/<activity/<activity android:screenOrientation="portrait"/' android/app/src/main/AndroidManifest.xml
           sed -i "s/versionCode 1/versionCode ${{ github.run_number }}/" android/app/build.gradle
+          
+          # --- تغییرات مربوط به اینتنت مایکت ---
+          # 1. اضافه کردن مجوز باز کردن لینک‌های myket در Manifest
+          sed -i 's|</application>|</application>\n    <queries>\n        <package android:name="ir.mservices.market" />\n    </queries>|' android/app/src/main/AndroidManifest.xml
+          
+          # 2. ساخت فایل کلاس جاوا برای ارتباط با مایکت
+          mkdir -p android/app/src/main/java/com/hooshsakhteh/dots
+          cat > android/app/src/main/java/com/hooshsakhteh/dots/MyketBridge.java << 'EOF'
+          package com.hooshsakhteh.dots;
+          import android.content.Intent;
+          import android.net.Uri;
+          import android.webkit.JavascriptInterface;
+          import android.content.Context;
+
+          public class MyketBridge {
+              private Context context;
+              public MyketBridge(Context context) {
+                  this.context = context;
+              }
+
+              @JavascriptInterface
+              public void openMyket(String url) {
+                  try {
+                      Intent intent = new Intent(Intent.ACTION_VIEW, Uri.parse(url));
+                      intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                      context.startActivity(intent);
+                  } catch (Exception e) {
+                      e.printStackTrace();
+                  }
+              }
+          }
+          EOF
+          
+          # 3. تزریق کدهای جاوا به MainActivity (تنها فایل اکتیویتی موجود در Capacitor)
+          MAIN_ACTIVITY_PATH=$(find android/app/src/main/java -name "MainActivity.java")
+          sed -i 's|import com.getcapacitor.BridgeActivity;|import com.getcapacitor.BridgeActivity;\nimport android.webkit.WebView;|' $MAIN_ACTIVITY_PATH
+          sed -i 's|super.onCreate(savedInstanceState);|super.onCreate(savedInstanceState);\n        WebView webView = this.getBridge().getWebView();\n        webView.addJavascriptInterface(new MyketBridge(this), "Android");|' $MAIN_ACTIVITY_PATH
+          
+          # اطمینان از فعال بودن جاوااسکریپت
+          sed -i 's|WebView webView = this.getBridge().getWebView();|WebView webView = this.getBridge().getWebView();\n        webView.getSettings().setJavaScriptEnabled(true);|' $MAIN_ACTIVITY_PATH
+          # -------------------------------------
 
       - name: Apply app icon
         run: |
